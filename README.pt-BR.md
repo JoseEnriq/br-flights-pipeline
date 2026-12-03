@@ -14,13 +14,17 @@ A ANAC publica um arquivo de voos por mês, cerca de quatro semanas depois do fi
 
 ![Arquitetura: o Airflow roda o ingest e o dbt numa máquina local; os dados ficam no S3 e são consultados pelo Athena](docs/architecture.png)
 
-O dbt transforma o CSV da raw em Parquet no staging, incremental por mês, e depois no fato de voos, nas dimensões de companhia, aeroporto e data, nas métricas de pontualidade e na conciliação com a ANAC. Um dia sem novidade termina nos downloads, sem consulta no Athena. Quando um arquivo muda, a partição dele é registrada e o dbt reconstrói as camadas acima.
+O dbt transforma o CSV da raw em Parquet no staging, incremental por mês, e depois no fato de voos, nas dimensões de companhia, aeroporto e data, nas métricas de pontualidade e na conciliação com a ANAC. Um dia sem novidade termina nos downloads, sem consulta no Athena. Quando um arquivo muda, a partição dele é registrada e o dbt reconstrói as camadas acima. O runbook é o [docs/operations.md](docs/operations.md).
+
+![Grade do Airflow com 25 execuções diárias: uma falhou, e o dbt rodou em três dias](docs/airflow-runs.png)
+
+Execuções diárias de 8 de novembro a 2 de dezembro de 2026. No dia 14, o site da ANAC ficou fora do ar nas três tentativas: o e-mail de alerta saiu, e a execução seguinte não precisou de intervenção. O dbt só rodou nos três dias com arquivo novo, o primeiro com os voos de outubro.
 
 ## Principais decisões
 
 Todas, com as alternativas que descartei, estão em [docs/decisions.md](docs/decisions.md).
 
-- **A mudança é detectada pelo conteúdo, não pela data.** O SHA-256 ignora a linha `Atualizado em` que a ANAC regrava todo dia, então só uma mudança real gera versão nova.
+- **A mudança é detectada pelo conteúdo, não pela data.** O SHA-256 ignora a linha `Atualizado em` que a ANAC regrava todo dia e a ordem das linhas, então só uma mudança real gera versão nova.
 - **dbt no Athena, e não Spark.** Uns 12 MB de CSV por mês não justificam um cluster, e o Athena cobra por bytes lidos.
 - **Meses corrompidos ficam na raw e fora do modelo**, listados à mão no `dbt_project.yml`, para que um erro novo do mesmo tipo quebre o build em vez de ser filtrado em silêncio.
 - **Um voo por linha.** Quando um número de voo opera duas vezes perto da mesma data, a ANAC cruza cada horário previsto com cada real; cada voo fica com o horário real mais próximo do previsto.
@@ -30,7 +34,7 @@ Todas, com as alternativas que descartei, estão em [docs/decisions.md](docs/dec
 
 Das consultas em [athena/queries/](athena/queries/) e dos modelos em [dbt/](dbt/):
 
-- **A pandemia:** 6.227 voos realizados em abril de 2020, contra 75.574 em abril de 2019 (−92%). Só abril de 2024 passou o nível de 2019.
+- **A pandemia:** 6.227 voos realizados em abril de 2020, contra 75.574 em abril de 2019 (−92%). O movimento de abril só passou o nível de 2019 em 2024, com 77.554.
 - **O modelo bate com a ANAC:** nos 24 meses em que os percentuais da própria ANAC são uma referência confiável, de 95,0% a 99,7% das combinações de companhia, número de voo e rota batem com as contagens e taxas publicadas.
 - **Os percentuais da ANAC contam codeshares:** agosto de 2026 lista 208.412 etapas previstas para 85.713 voos previstos. Somar esses percentuais para contar voos conta o mesmo avião várias vezes.
 - **O Parquet compensa:** 1,08 GB de CSV na raw desde 2019 viraram 92 MB de Parquet no staging.
