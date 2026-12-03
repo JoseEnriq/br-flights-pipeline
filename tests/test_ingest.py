@@ -46,6 +46,16 @@ def test_data_hash_changes_when_a_flight_changes():
     assert data_hash(vra_file("2026-10-28")) != data_hash(vra_file("2026-10-28", edited))
 
 
+def test_data_hash_ignores_the_order_of_the_flights():
+    reordered = b"".join(reversed(FLIGHTS.splitlines(keepends=True)))
+    assert data_hash(vra_file("2026-10-28")) == data_hash(vra_file("2026-11-28", reordered))
+
+
+def test_data_hash_changes_when_a_flight_is_repeated():
+    repeated = FLIGHTS + FLIGHTS.splitlines(keepends=True)[0]
+    assert data_hash(vra_file("2026-10-28")) != data_hash(vra_file("2026-10-28", repeated))
+
+
 def test_data_hash_changes_when_the_header_changes():
     original = vra_file("2026-10-28")
     renamed = original.replace(b"Situa\xc3\xa7\xc3\xa3o Voo", b"Status")

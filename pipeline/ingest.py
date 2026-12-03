@@ -62,11 +62,15 @@ def download(url: str) -> bytes | None:
 
 
 def data_hash(content: bytes) -> str:
-    """Return the SHA-256 of a VRA file, ignoring its first line."""
+    """Return the SHA-256 of an ANAC file, ignoring its first line and the order of its rows."""
     # The first line is "Atualizado em: <date>". ANAC rewrites it on every regeneration,
     # even when no flight changed, so it must not count as a change.
-    _, _, data = content.partition(b"\n")
-    return hashlib.sha256(data).hexdigest()
+    # A regeneration can also return the same rows in another order, so they are sorted.
+    _, header, *rows = content.splitlines()
+    digest = hashlib.sha256(header + b"\n")
+    for row in sorted(rows):
+        digest.update(row + b"\n")
+    return digest.hexdigest()
 
 
 def count_rows(content: bytes) -> int:

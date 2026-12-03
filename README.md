@@ -14,13 +14,17 @@ ANAC releases one flight file per month, about four weeks after the month ends, 
 
 ![Architecture: Airflow runs the ingest and dbt on a local machine; data lives in S3 and is queried with Athena](docs/architecture.png)
 
-dbt turns the raw CSV into Parquet staging, incremental by month, and then into the flight fact, the airline, airport and date dimensions, punctuality metrics and the reconciliation with ANAC. A day without news ends after the downloads, with no Athena query. When a file changes, its partition is registered and dbt rebuilds the layers above it.
+dbt turns the raw CSV into Parquet staging, incremental by month, and then into the flight fact, the airline, airport and date dimensions, punctuality metrics and the reconciliation with ANAC. A day without news ends after the downloads, with no Athena query. When a file changes, its partition is registered and dbt rebuilds the layers above it. The runbook is [docs/operations.md](docs/operations.md) (in Portuguese).
+
+![Airflow grid with 25 daily runs: one failed, and dbt ran on three days](docs/airflow-runs.png)
+
+Daily runs from November 8 to December 2, 2026. On the 14th, ANAC's site was down through all three tries: the alert e-mail went out, and the next run needed no intervention. dbt ran only on the three days with new files, the first with October's flights.
 
 ## Key decisions
 
 All of them, with the alternatives I rejected, are in [docs/decisions.md](docs/decisions.md) (in Portuguese).
 
-- **Change is detected by content, not by date.** The SHA-256 skips the `Atualizado em` line ANAC rewrites daily, so only a real change stores a new version.
+- **Change is detected by content, not by date.** The SHA-256 skips the `Atualizado em` line ANAC rewrites daily and ignores row order, so only a real change stores a new version.
 - **dbt on Athena instead of Spark.** About 12 MB of CSV a month does not justify a cluster, and Athena charges by bytes read.
 - **Broken months stay in raw and out of the model**, listed by hand in `dbt_project.yml`, so a new error of the same kind fails loudly instead of being filtered away.
 - **One flight per row.** When a flight number operates twice around the same date, ANAC pairs every scheduled time with every actual one; each flight keeps the actual time closest to its schedule.
@@ -30,7 +34,7 @@ All of them, with the alternatives I rejected, are in [docs/decisions.md](docs/d
 
 From the queries in [athena/queries/](athena/queries/) and the models in [dbt/](dbt/):
 
-- **The pandemic:** 6,227 flights operated in April 2020, against 75,574 in April 2019 (−92%). Only April 2024 passed the 2019 level.
+- **The pandemic:** 6,227 flights operated in April 2020, against 75,574 in April 2019 (−92%). April traffic only passed its 2019 level in 2024, with 77,554.
 - **The model matches ANAC:** in the 24 months where ANAC's own percentages are a reliable reference, 95.0% to 99.7% of the airline, flight number and route combinations match its published counts and rates.
 - **ANAC's percentages count codeshares:** August 2026 lists 208,412 scheduled legs for 85,713 scheduled flights. Adding up ANAC's percentages to count flights counts the same aircraft several times.
 - **Parquet pays off:** 1.08 GB of raw CSV since 2019 became 92 MB of staged Parquet.
